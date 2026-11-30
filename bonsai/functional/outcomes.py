@@ -16,7 +16,7 @@ def fill_nans_with_sampled(dates, seed=None):
 def get_index_dates(df: pl.DataFrame, cfg) -> pl.DataFrame:
     """Index dates for one shard. Supports match/date for index_date and drop/sample for nulls"""
     if cfg.mode == "match":
-        index_dates = get_matches(df, cfg.args)
+        index_dates = get_matches(df, cfg.args).drop_nulls()
     elif cfg.mode == "date":
         index_dates = (
             df.select("subject_id").unique().with_columns(time=pl.datetime(**cfg.args))
