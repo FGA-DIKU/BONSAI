@@ -11,7 +11,7 @@ paths:
   dir: ${oc.env:BONSAI_PROCESSED_DATA}/${dataset}
   train_split: ${paths.dir}/subject_data_train.pt
   val_split: ${paths.dir}/subject_data_tuning.pt
-  test_split: ${paths.dir}/subject_data_held_out.pt
+  test_split: # Opt-in, e.g. ${paths.dir}/subject_data_held_out.pt. Only set for the final chosen run.
   outcome: ${paths.dir}/outcomes/${outcome}.parquet
   vocabulary: ${paths.dir}/vocabulary.pt
   population: ${paths.dir}/cohorts/population_full.csv

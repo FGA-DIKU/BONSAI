@@ -50,7 +50,7 @@ jobs:
 
             - name: finetune 
               run: |
-                python bonsai/run/finetune.py --config-name examples/example_finetune dataset=correlated_MEDS_data outcome=examples/example_outcome1 pretrain_path=$CKPT_PATH
+                python bonsai/run/finetune.py --config-name examples/example_finetune dataset=correlated_MEDS_data outcome=examples/example_outcome1 pretrain_path=$CKPT_PATH 'paths.test_split=${paths.dir}/subject_data_held_out.pt'
 
             - name: train (no pretrain path)
               run: |

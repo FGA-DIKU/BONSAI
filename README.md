@@ -23,7 +23,7 @@ BONSAI turns raw EHR data into tokenized patient histories, pretrains a transfor
 - **Data creation.** Reads [MEDS](https://github.com/Medical-Event-Data-Standard/meds)-formatted records and builds temporally ordered sequences of medical concepts with age, time and segment features. Numeric values can be binned into tokens; concepts can be merged or dropped by regex.
 - **Pretraining.** Next-token (causal) or masked-token prediction with a transformer implemented in the repo (RoPE, flash-attention or PyTorch SDPA backend), no HuggingFace dependency.
 - **Outcomes and cohorts.** Standardized outcome files plus two censoring schemes: post-hoc censoring around each outcome, or a simulated prospective cutoff date.
-- **Finetuning and prediction.** Binary outcome prediction from a linear head on the prediction token, test metrics on the held-out split, warmup learning rate schedules and resumable, versioned runs.
+- **Finetuning and prediction.** Binary outcome prediction from a linear head on the prediction token, opt-in test metrics on the held-out split, warmup learning rate schedules and resumable, versioned runs.
 - **Runs anywhere.** Every step is a Hydra config; the bundled example data runs the full pipeline on a laptop in minutes.
 
 <p align="center">
@@ -61,6 +61,8 @@ python bonsai/run/train.py --config-name examples/example_finetune dataset=corre
 ```
 
 The example configs live in [`configs/examples/`](configs/examples/). Every value can be overridden on the command line with Hydra's `key=value` syntax; the `*_val` variants show the pipeline with numeric lab values.
+
+The held-out split is not evaluated by default, so runs are compared on validation metrics only. To score your final model, add `'paths.test_split=${paths.dir}/subject_data_held_out.pt'` to its finetune or train command; the metrics are written to `test_metrics.csv` next to `best.ckpt`.
 
 ## Bring your own data
 
