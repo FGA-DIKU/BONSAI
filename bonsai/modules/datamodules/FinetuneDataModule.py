@@ -16,7 +16,6 @@ class FinetuneDataModule(L.LightningDataModule):
         self,
         path_train_data: str,
         path_val_data: str,
-        path_predict_data: str,
         path_population: str,
         batch_size: int,
         num_workers: int,
@@ -24,12 +23,16 @@ class FinetuneDataModule(L.LightningDataModule):
         max_len: int,
         train_outcomes: Dict[int, dict],
         val_outcomes: Dict[int, dict],
-        predict_outcomes: Dict[int, dict],
         train_sampler_weight_fn: Optional[callable] = None,
+        path_test_data: Optional[str] = None,
+        test_outcomes: Optional[Dict[int, dict]] = None,
+        path_predict_data: Optional[str] = None,
+        predict_outcomes: Optional[Dict[int, dict]] = None,
     ):
         super().__init__()
         self.path_train_data = path_train_data
         self.path_val_data = path_val_data
+        self.path_test_data = path_test_data
         self.path_predict_data = path_predict_data
         self.population = pl.read_csv(path_population)
 
@@ -40,6 +43,7 @@ class FinetuneDataModule(L.LightningDataModule):
 
         self.train_outcomes = train_outcomes
         self.val_outcomes = val_outcomes
+        self.test_outcomes = test_outcomes
         self.predict_outcomes = predict_outcomes
         self.train_sampler_weight_fn = train_sampler_weight_fn
 
@@ -47,9 +51,13 @@ class FinetuneDataModule(L.LightningDataModule):
         if stage == "fit":
             self.setup_fit()
         elif stage == "test":
-            raise NotImplementedError("Test stage not supported for PretrainModule.")
+            self.test_dataset = self.eval_dataset(
+                self.path_test_data, self.test_outcomes
+            )
         elif stage == "predict":
-            self.setup_predict()
+            self.predict_dataset = self.eval_dataset(
+                self.path_predict_data, self.predict_outcomes
+            )
 
     def setup_fit(self):
         train_data = torch.load(self.path_train_data)
@@ -93,21 +101,17 @@ class FinetuneDataModule(L.LightningDataModule):
             else None
         )
 
-    def setup_predict(self):
-        if self.path_predict_data is None:
-            raise ValueError("path_predict_data must be set before running predict.")
-        predict_data = torch.load(self.path_predict_data)
-        predict_data = [
-            sub for sub in predict_data if sub["subject_id"] in self.predict_outcomes
-        ]
-        population_subject_ids = self.population["subject_id"].to_list()
-        predict_data = filter_subject_data(predict_data, population_subject_ids)
-        background_length = (predict_data[0]["segment"] == 1).sum()
-        self.predict_dataset = FinetuneDataset(
-            predict_data,
-            outcomes=self.predict_outcomes,
+    def eval_dataset(self, path_data: Optional[str], outcomes: Dict[int, dict]):
+        if path_data is None:
+            raise ValueError("No data path set for this stage.")
+        data = torch.load(path_data)
+        data = [sub for sub in data if sub["subject_id"] in outcomes]
+        data = filter_subject_data(data, self.population["subject_id"].to_list())
+        return FinetuneDataset(
+            data,
+            outcomes=outcomes,
             predict_token_id=self.predict_token_id,
-            background_length=background_length,
+            background_length=(data[0]["segment"] == 1).sum(),
             max_len=self.max_len,
         )
 
@@ -136,9 +140,15 @@ class FinetuneDataModule(L.LightningDataModule):
             collate_fn=dynamic_padding,
         )
 
+    def test_dataloader(self):
+        return self.eval_dataloader(self.test_dataset)
+
     def predict_dataloader(self):
+        return self.eval_dataloader(self.predict_dataset)
+
+    def eval_dataloader(self, dataset):
         return DataLoader(
-            self.predict_dataset,
+            dataset,
             num_workers=self.num_workers,
             batch_size=self.batch_size,
             pin_memory=False,
