@@ -12,8 +12,10 @@ def generate_unused_run_id(
     global_used_ids = [0]
     for dirpath, _, _ in os.walk(model_dir):
         d = os.path.split(dirpath)[1]
-        if d.startswith(string_match):
-            global_used_ids.append(int(d.replace(string_match, "")))
+        suffix = d.replace(string_match, "")
+        # Named runs (e.g. run_id=pipeline_testing) can't clash with numeric ids
+        if d.startswith(string_match) and suffix.isdigit():
+            global_used_ids.append(int(suffix))
 
     # find a globally unique one
     run_id = 0

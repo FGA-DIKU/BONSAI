@@ -1,0 +1,109 @@
+"""Per-subject predictions from a pretrained or finetuned checkpoint, reusing the run's own setup.
+
+Finetuned checkpoints write subject_id, logit, prob, label and the predict token's hidden state.
+Pretrained checkpoints write subject_id and the pooled hidden state.
+"""
+
+from pathlib import Path
+
+import hydra
+import lightning as L
+import polars as pl
+from dotenv import load_dotenv
+from hydra.utils import get_class
+from omegaconf import DictConfig, OmegaConf
+
+from bonsai.functional.checkpoint import get_run_config, load_model
+from bonsai.functional.outcomes import binarize_outcomes, finalize_outcomes
+from bonsai.functional.pathing import get_experiment_output_path
+from bonsai.modules.callbacks.PredictionWriter import PredictionWriter
+from bonsai.modules.datamodules.FinetuneDataModule import FinetuneDataModule
+from bonsai.modules.datamodules.PretrainDataModule import PretrainDataModule
+from bonsai.modules.lightningmodules.FinetuneModule import FinetuneModule
+from bonsai.modules.lightningmodules.PretrainModule import PretrainModule
+from bonsai.paths import get_config_path, get_models_path
+
+load_dotenv()
+
+
+def checkpoint_run_dir(checkpoint: str) -> str:
+    """The checkpoint's run folder relative to BONSAI_MODELS, e.g. <dataset>/<config>/run_id_<id>."""
+    run_dir = Path(checkpoint).resolve().parent
+    return str(run_dir.relative_to(Path(get_models_path()).resolve()))
+
+
+OmegaConf.register_new_resolver("checkpoint_run_dir", checkpoint_run_dir)
+
+
+def finetune_setup(cfg, run_cfg, model, hp, path_data):
+    outcomes = pl.read_parquet(run_cfg.paths.outcome).filter(
+        pl.col("split") == cfg.split
+    )
+    if outcomes["censor_date"].null_count() > 0:
+        raise ValueError(
+            "Every subject needs a censor_date to place the predict token."
+        )
+    outcomes = finalize_outcomes(
+        binarize_outcomes(
+            outcomes, run_cfg.labels.start_include, run_cfg.labels.end_include
+        )
+    )
+    data_module = FinetuneDataModule(
+        path_train_data=None,
+        path_val_data=None,
+        path_population=run_cfg.paths.population,
+        batch_size=cfg.batch_size,
+        num_workers=cfg.hardware.num_workers,
+        predict_token_id=hp["predict_token_id"],
+        max_len=run_cfg.training.max_len,
+        train_outcomes=None,
+        val_outcomes=None,
+        path_predict_data=path_data,
+        predict_outcomes=outcomes,
+    )
+    return data_module, FinetuneModule(model)
+
+
+def pretrain_setup(cfg, run_cfg, model, hp, path_data):
+    pooling = cfg.pooling
+    if pooling == "auto":
+        pooling = "last" if hp["causal"] else "mean"
+    data_module = PretrainDataModule(
+        path_train_data=None,
+        path_val_data=None,
+        path_vocab=run_cfg.paths.vocab,
+        path_population=run_cfg.paths.population,
+        batch_size=cfg.batch_size,
+        num_workers=cfg.hardware.num_workers,
+        max_len=run_cfg.training.max_len,
+        dataset_class=get_class(cfg.dataset_class),
+        masking_config=run_cfg.training.get("masking"),
+        cutoff_date=run_cfg.training.cutoff_date,
+        path_predict_data=path_data,
+    )
+    return data_module, PretrainModule(model, pooling=pooling)
+
+
+@hydra.main(config_path=get_config_path(), config_name="predict", version_base="1.2")
+def main(cfg: DictConfig) -> None:
+    checkpoint = Path(cfg.paths.checkpoint)
+    run_cfg = get_run_config(checkpoint)
+    model, hp, stage, _ = load_model(checkpoint, run_cfg, attn_type=cfg.attn_type)
+    path_data = Path(run_cfg.paths.dir) / f"subject_data_{cfg.split}.pt"
+
+    setup = finetune_setup if stage == "finetuned" else pretrain_setup
+    data_module, lightning_module = setup(cfg, run_cfg, model, hp, path_data)
+
+    trainer = L.Trainer(
+        accelerator=cfg.hardware.accelerator,
+        devices=cfg.hardware.num_devices,
+        num_nodes=cfg.hardware.num_nodes,
+        precision=cfg.hardware.precision,
+        logger=False,
+        callbacks=[PredictionWriter(get_experiment_output_path())],
+    )
+    trainer.predict(lightning_module, datamodule=data_module, return_predictions=False)
+
+
+if __name__ == "__main__":
+    main()

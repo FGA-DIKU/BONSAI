@@ -46,13 +46,20 @@ jobs:
 
             - name: pretrain
               run: |
-                python bonsai/run/pretrain.py --config-name examples/example_pretrain dataset=correlated_MEDS_data
+                python bonsai/run/pretrain.py --config-name examples/example_pretrain dataset=correlated_MEDS_data run_id=pipeline_testing
 
             - name: finetune 
               run: |
-                python bonsai/run/finetune.py --config-name examples/example_finetune dataset=correlated_MEDS_data outcome=examples/example_outcome1 pretrain_path=$CKPT_PATH 'paths.test_split=${paths.dir}/subject_data_held_out.pt'
+                python bonsai/run/finetune.py --config-name examples/example_finetune dataset=correlated_MEDS_data outcome=examples/example_outcome1 pretrain_path=$CKPT_PATH 'paths.test_split=${paths.dir}/subject_data_held_out.pt' run_id=pipeline_testing
 
             - name: train (no pretrain path)
               run: |
                 python bonsai/run/train.py --config-name examples/example_finetune dataset=correlated_MEDS_data outcome=examples/example_outcome1
 
+            - name: predict (pretrained checkpoint)
+              run: |
+                python bonsai/run/predict.py paths.checkpoint=$BONSAI_MODELS/correlated_MEDS_data/examples/example_pretrain/run_id_pipeline_testing/best.ckpt
+
+            - name: predict (finetuned checkpoint)
+              run: |
+                python bonsai/run/predict.py paths.checkpoint=$BONSAI_MODELS/correlated_MEDS_data/examples/example_finetune/run_id_pipeline_testing/best.ckpt

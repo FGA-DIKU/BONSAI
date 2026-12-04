@@ -11,62 +11,20 @@ from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 from umap import UMAP
 from dotenv import load_dotenv
-from hydra.utils import instantiate
 
+from bonsai.functional.checkpoint import get_run_config, load_model
 from bonsai.functional.collate import dynamic_padding
 from bonsai.functional.outcomes import binarize_outcomes, finalize_outcomes
 from bonsai.functional.subject_data import filter_subject_data
 from bonsai.functional.pathing import get_experiment_output_path
 from bonsai.modules.datamodules.FinetuneDataModule import FinetuneDataModule
 from bonsai.modules.datasets.PretrainDataset import PretrainDataset
-from bonsai.modules.networks.bonsai_nets import BonsaiBase
 from bonsai.paths import get_config_path
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 load_dotenv()
-
-
-def get_run_config(checkpoint):
-    config_path = checkpoint.parent / "hydra" / "config.yaml"
-    return OmegaConf.load(config_path)
-
-
-def load_model(checkpoint: Path, run_cfg: DictConfig, attn_type=None):
-    """Restore a BONSAI model using its original training configuration."""
-    saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    hp = saved["hyper_parameters"]
-
-    weights = {
-        name.removeprefix("model."): tensor
-        for name, tensor in saved["state_dict"].items()
-        if name.startswith("model.")
-    }
-
-    stage = "finetuned" if "predict_token_id" in hp else "pretrained"
-
-    model_kwargs = {
-        key: hp[key]
-        for key in (
-            "vocab_size",
-            "max_seqlen",
-            "hidden_size",
-            "num_layers",
-            "bias",
-            "causal",
-            "attn_type",
-        )
-    }
-    model_kwargs["attn_type"] = attn_type or hp["attn_type"]
-
-    if stage == "finetuned":
-        model_kwargs["predict_token_id"] = hp["predict_token_id"]
-
-    model = instantiate(run_cfg.model, **model_kwargs)
-    model.load_state_dict(weights, strict=True)
-
-    return model.eval(), hp, stage, model_kwargs["attn_type"]
 
 
 def load_patients(
@@ -233,7 +191,7 @@ def predict_embeddings(
                 results[spec["name"]].append(code_labels(batch, spec))
             batch = {key: value.to(device) for key, value in batch.items()}
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-                hidden = BonsaiBase.forward(model, batch)
+                hidden = model.encode(batch)
                 last = batch["attention_mask"].sum(1).long() - 1
                 rows = torch.arange(len(last), device=device)
                 last_hidden = hidden[rows, last]

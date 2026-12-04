@@ -7,6 +7,7 @@ from torch.optim.lr_scheduler import LinearLR
 from torchmetrics import MetricCollection
 from torchmetrics.regression import MeanSquaredError
 
+from bonsai.functional.pooling import pool_hidden_states
 from bonsai.modules.losses.CE import CE
 from bonsai.modules.losses.CodeValueLoss import CodeValueLoss
 from bonsai.modules.metrics.metrics import SharedPrecisionAtK
@@ -22,8 +23,10 @@ class PretrainModule(L.LightningModule):
         learning_rate: float = 5e-4,
         optimizer_epsilon: float = 1e-6,
         scheduler_warmup_epochs: int = 0,
+        pooling: str = "mean",
     ):
         super().__init__()
+        self.pooling = pooling
         self.learning_rate = learning_rate
         self.optimizer_epsilon = optimizer_epsilon
         self.scheduler_warmup_epochs = scheduler_warmup_epochs
@@ -102,6 +105,11 @@ class PretrainModule(L.LightningModule):
         self.log_dict(self.val_metrics)
         return loss
 
+    def predict_step(self, batch, batch_idx):
+        hidden = self.model.encode(batch)
+        embedding = pool_hidden_states(hidden, batch["attention_mask"], self.pooling)
+        return {"subject_id": batch["subject_id"], "embedding": embedding.float()}
+
     def configure_optimizers(self):
         optimizer = AdamW(
             self.model.parameters(),
@@ -138,6 +146,7 @@ class ValuePretrainModule(PretrainModule):
         learning_rate: float = 5e-4,
         optimizer_epsilon: float = 1e-6,
         scheduler_warmup_epochs: int = 0,
+        pooling: str = "mean",
     ):
         super().__init__(
             model=model,
@@ -147,6 +156,7 @@ class ValuePretrainModule(PretrainModule):
             learning_rate=learning_rate,
             optimizer_epsilon=optimizer_epsilon,
             scheduler_warmup_epochs=scheduler_warmup_epochs,
+            pooling=pooling,
         )
         self.value_val_metrics = MetricCollection({"val/MSE": MeanSquaredError()})
 

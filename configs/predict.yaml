@@ -1,0 +1,21 @@
+defaults:
+  - hardware: 1gpu6cpu
+  - _self_
+
+hydra:
+  verbose: false
+  output_subdir: hydra
+  run:
+    # Mirrors the checkpoint's models folder. Re-running the same run and split overwrites it
+    dir: ${oc.env:BONSAI_PREDICTIONS}/${checkpoint_run_dir:${paths.checkpoint}}/${split}
+
+split: held_out # Predicts on subject_data_<split>.pt in the run's data folder
+
+paths:
+  checkpoint: # Pretrained or finetuned checkpoint, e.g. .../run_id_<id>/best.ckpt
+  outcome: # Finetuned only. Defaults to the outcome the run was trained on
+
+dataset_class: bonsai.modules.datasets.PretrainDataset.PretrainDataset # Pretrained only
+pooling: auto # Pretrained only: mean, last, or auto (last for causal models, mean otherwise)
+batch_size: 64
+attn_type: # Optional, overrides the checkpoint's attention backend
