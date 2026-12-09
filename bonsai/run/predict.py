@@ -9,6 +9,7 @@ from pathlib import Path
 import hydra
 import lightning as L
 import polars as pl
+import torch
 from dotenv import load_dotenv
 from hydra.utils import get_class
 from omegaconf import DictConfig, OmegaConf
@@ -16,7 +17,6 @@ from omegaconf import DictConfig, OmegaConf
 from bonsai.functional.checkpoint import get_run_config, load_model
 from bonsai.functional.outcomes import binarize_outcomes, finalize_outcomes
 from bonsai.functional.pathing import get_experiment_output_path
-from bonsai.modules.callbacks.PredictionWriter import PredictionWriter
 from bonsai.modules.datamodules.FinetuneDataModule import FinetuneDataModule
 from bonsai.modules.datamodules.PretrainDataModule import PretrainDataModule
 from bonsai.modules.lightningmodules.FinetuneModule import FinetuneModule
@@ -94,15 +94,22 @@ def main(cfg: DictConfig) -> None:
     setup = finetune_setup if stage == "finetuned" else pretrain_setup
     data_module, lightning_module = setup(cfg, run_cfg, model, hp, path_data)
 
+    if cfg.hardware.num_devices * cfg.hardware.num_nodes > 1:
+        raise ValueError("predict runs on a single device, so it writes one file")
     trainer = L.Trainer(
         accelerator=cfg.hardware.accelerator,
-        devices=cfg.hardware.num_devices,
-        num_nodes=cfg.hardware.num_nodes,
+        devices=1,
         precision=cfg.hardware.precision,
         logger=False,
-        callbacks=[PredictionWriter(get_experiment_output_path())],
     )
-    trainer.predict(lightning_module, datamodule=data_module, return_predictions=False)
+    batches = trainer.predict(lightning_module, datamodule=data_module)
+    columns = {
+        key: torch.cat([batch[key] for batch in batches]).cpu().numpy()
+        for key in batches[0]
+    }
+    pl.DataFrame(columns).write_parquet(
+        Path(get_experiment_output_path()) / "predictions.parquet"
+    )
 
 
 if __name__ == "__main__":
