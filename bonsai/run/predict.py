@@ -36,7 +36,7 @@ OmegaConf.register_new_resolver("checkpoint_run_dir", checkpoint_run_dir)
 
 
 def finetune_setup(cfg, run_cfg, model, hp, path_data):
-    outcomes = pl.read_parquet(run_cfg.paths.outcome).filter(
+    outcomes = pl.read_parquet(cfg.paths.outcome or run_cfg.paths.outcome).filter(
         pl.col("split") == cfg.split
     )
     if outcomes["censor_date"].null_count() > 0:

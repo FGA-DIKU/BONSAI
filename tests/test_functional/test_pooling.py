@@ -22,3 +22,9 @@ class TestPooling(unittest.TestCase):
     def test_unknown_mode(self):
         with self.assertRaises(ValueError):
             pool_hidden_states(self.hidden, self.mask, "max")
+
+    def test_empty_subject(self):
+        self.mask[1] = False
+        for mode in ("mean", "last"):
+            with self.assertRaises(ValueError):
+                pool_hidden_states(self.hidden, self.mask, mode)
