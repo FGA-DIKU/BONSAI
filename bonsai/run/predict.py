@@ -15,7 +15,7 @@ from hydra.utils import get_class
 from omegaconf import DictConfig, OmegaConf
 
 from bonsai.functional.checkpoint import get_run_config, load_model
-from bonsai.functional.outcomes import binarize_outcomes, finalize_outcomes
+from bonsai.functional.outcomes import binarize_split, finalize_outcomes
 from bonsai.functional.pathing import get_experiment_output_path
 from bonsai.modules.datamodules.FinetuneDataModule import FinetuneDataModule
 from bonsai.modules.datamodules.PretrainDataModule import PretrainDataModule
@@ -36,20 +36,24 @@ OmegaConf.register_new_resolver("checkpoint_run_dir", checkpoint_run_dir)
 
 
 def finetune_setup(cfg, run_cfg, model, hp, path_data):
-    outcomes = pl.read_parquet(cfg.paths.outcome or run_cfg.paths.outcome).filter(
-        pl.col("split") == cfg.split
-    )
-    if outcomes["censor_date"].null_count() > 0:
+    outcomes = pl.read_parquet(cfg.paths.outcome or run_cfg.paths.outcome)
+    if "outcome_date" in outcomes.columns:
+        outcomes = binarize_split(
+            outcomes,
+            cfg.split,
+            run_cfg.labels.start_include,
+            run_cfg.labels.end_include,
+        )
+    else:  # Label-free inference, e.g. new patients whose outcome is unknown
+        outcomes = finalize_outcomes(
+            outcomes.filter(pl.col("split") == cfg.split).with_columns(
+                label=pl.lit(-100)  # Dropped in main
+            )
+        )
+    if any(outcome["censor_abspos"] is None for outcome in outcomes.values()):
         raise ValueError(
             "Every subject needs a censor_date to place the predict token."
         )
-    if "outcome_date" in outcomes.columns:
-        outcomes = binarize_outcomes(
-            outcomes, run_cfg.labels.start_include, run_cfg.labels.end_include
-        )
-    else:  # Label-free inference, e.g. new patients whose outcome is unknown
-        outcomes = outcomes.with_columns(label=pl.lit(-100))  # Dropped in main
-    outcomes = finalize_outcomes(outcomes)
     data_module = FinetuneDataModule(
         path_train_data=None,
         path_val_data=None,
