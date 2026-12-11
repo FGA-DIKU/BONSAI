@@ -16,6 +16,6 @@ paths:
   outcome: # Finetuned only. Defaults to the run's outcome; override for e.g. out-of-time censor dates. Without outcome_date, predicts without labels
 
 dataset_class: bonsai.modules.datasets.PretrainDataset.PretrainDataset # Pretrained only
-pooling: auto # Pretrained only: mean, last, or auto (last for causal models, mean otherwise)
+pooling: last # Pretrained only: mean or last
 batch_size: 64
 attn_type: # Optional, overrides the checkpoint's attention backend

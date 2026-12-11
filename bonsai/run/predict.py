@@ -68,8 +68,6 @@ def finetune_setup(cfg, run_cfg, model, hp, path_data):
 
 def pretrain_setup(cfg, run_cfg, model, hp, path_data):
     pooling = cfg.pooling
-    if pooling == "auto":
-        pooling = "last" if hp["causal"] else "mean"
     data_module = PretrainDataModule(
         path_train_data=None,
         path_val_data=None,
