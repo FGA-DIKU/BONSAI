@@ -94,6 +94,10 @@ class BonsaiBase(nn.Module):
         )
 
     def forward(self, batch: dict) -> torch.Tensor:
+        return self.encode(batch)
+
+    def encode(self, batch: dict) -> torch.Tensor:
+        """Last hidden state for every token: embeddings, transformer layers and final layernorm."""
         x = self.embed(batch)
 
         x = self.drop(x)

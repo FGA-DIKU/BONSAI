@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import hydra
 import lightning as L
 import polars as pl
@@ -60,7 +58,7 @@ def main(cfg: DictConfig) -> None:
 
     vocab = torch.load(cfg.paths.vocabulary)
     outcomes = pl.read_parquet(cfg.paths.outcome)
-    train_outcomes, val_outcomes, predict_outcomes = split_and_binarize_outcomes(
+    train_outcomes, val_outcomes, test_outcomes = split_and_binarize_outcomes(
         outcomes,
         train_key="train",
         val_key="tuning",
@@ -74,11 +72,11 @@ def main(cfg: DictConfig) -> None:
         num_workers=cfg.hardware.num_workers,
         path_train_data=cfg.paths.train_split,
         path_val_data=cfg.paths.val_split,
-        path_predict_data=cfg.paths.predict_split,
+        path_test_data=cfg.paths.test_split,
         path_population=cfg.paths.population,
         train_outcomes=train_outcomes,
         val_outcomes=val_outcomes,
-        predict_outcomes=predict_outcomes,
+        test_outcomes=test_outcomes,
         predict_token_id=vocab["[CLS]"],
         max_len=cfg.training.max_len,
         train_sampler_weight_fn=cfg.training.sampling_weight_fn,
@@ -145,18 +143,8 @@ def main(cfg: DictConfig) -> None:
         ckpt_path=cfg.paths.ckpt_path,
     )
 
-    if cfg.paths.predict_split is not None:
-        predictions_output_path = Path(save_dir) / "test_predictions"
-        lightning_module.predictions_output_path = predictions_output_path
-        trainer.predict(
-            model=lightning_module,
-            datamodule=data_module,
-            ckpt_path="best",
-        )
-        print(f"Saved predictions to {predictions_output_path}")
-
-
-# TODO: Aggregate scores here, assuming test has been run after each training and test outputs some file.
+    if cfg.paths.test_split is not None:
+        trainer.test(model=lightning_module, datamodule=data_module, ckpt_path="best")
 
 
 if __name__ == "__main__":

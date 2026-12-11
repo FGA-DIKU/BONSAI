@@ -115,16 +115,15 @@ def binarize_outcomes(
     return outcomes.with_columns(label=in_window.cast(pl.Int64))
 
 
-def split_outcomes(
+def binarize_split(
     outcomes: pl.DataFrame,
-    train_key: str,
-    val_key: str,
-    test_key: str,
-):
-    return (
-        outcomes.filter(pl.col("split") == split_key)
-        for split_key in (train_key, val_key, test_key)
-    )
+    split: str,
+    start_include: dict,
+    end_include: dict | None = None,
+) -> dict[int, dict]:
+    """One split's outcomes, binarized and keyed by subject_id."""
+    outcomes = outcomes.filter(pl.col("split") == split)
+    return finalize_outcomes(binarize_outcomes(outcomes, start_include, end_include))
 
 
 def split_and_binarize_outcomes(
@@ -135,17 +134,9 @@ def split_and_binarize_outcomes(
     start_include: dict,
     end_include: dict | None = None,
 ):
-    splits = split_outcomes(outcomes, train_key, val_key, test_key)
-
     return (
-        finalize_outcomes(
-            binarize_outcomes(
-                split,
-                start_include,
-                end_include,
-            )
-        )
-        for split in splits
+        binarize_split(outcomes, key, start_include, end_include)
+        for key in (train_key, val_key, test_key)
     )
 
 

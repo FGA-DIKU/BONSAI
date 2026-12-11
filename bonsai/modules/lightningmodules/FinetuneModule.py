@@ -1,11 +1,7 @@
 import logging
 import math
-from os.path import join
-from pathlib import Path
-from typing import Optional
 
 import lightning as L
-import polars as pl
 import torch
 from torch import nn
 from torch.optim import AdamW
@@ -22,13 +18,11 @@ class FinetuneModule(L.LightningModule):
         learning_rate: float = 5e-4,
         optimizer_epsilon: float = 1e-6,
         scheduler_warmup_epochs: int = 0,
-        predictions_output_path: Optional[Path] = None,
     ):
         super().__init__()
         self.learning_rate = learning_rate
         self.optimizer_epsilon = optimizer_epsilon
         self.scheduler_warmup_epochs = scheduler_warmup_epochs
-        self.predictions_output_path = predictions_output_path
 
         self.model = model
         if compile_mode is not None:
@@ -38,7 +32,6 @@ class FinetuneModule(L.LightningModule):
         self.train_metrics = self.configure_metrics("train")
         self.val_metrics = self.configure_metrics("val")
         self.test_metrics = self.configure_metrics("test")
-        self.predict_metrics = self.configure_metrics("predict")
 
         hparams = self.model.hparams.copy()
         hparams.update(
@@ -83,7 +76,7 @@ class FinetuneModule(L.LightningModule):
 
     def training_step(self, batch, batch_idx):
         labels = batch["target"]
-        logits = self.model(batch)
+        logits = self.model(batch).float()
         probs = torch.sigmoid(logits)
         loss = self.train_loss(logits, labels.float())
         self.train_metrics(probs, labels)
@@ -93,7 +86,7 @@ class FinetuneModule(L.LightningModule):
 
     def validation_step(self, batch, batch_idx):
         labels = batch["target"]
-        logits = self.model(batch)
+        logits = self.model(batch).float()
         probs = torch.sigmoid(logits)
         loss = self.val_loss(logits, labels.float())
         self.log("val/loss", loss, prog_bar=True)
@@ -103,64 +96,22 @@ class FinetuneModule(L.LightningModule):
 
     def test_step(self, batch, batch_idx):
         labels = batch["target"]
-        logits = self.model(batch)
+        logits = self.model(batch).float()
         probs = torch.sigmoid(logits)
         self.test_metrics(probs, labels)
-        self.log_dict(self.test_metrics, on_step=True, on_epoch=True)
+        self.log_dict(self.test_metrics)
 
-    def on_predict_epoch_start(self) -> None:
-        self.predictions = []
-        self.labels = []
-        self.subject_ids = []
-        self.logits = []
-
-    def predict_step(self, batch, batch_idx, dataloader_idx=0):
-        labels = batch["target"]
-        logits = self.model(batch)
-        probs = torch.sigmoid(logits)
-        if self.predictions_output_path is not None:
-            self.logits.append(logits.squeeze(-1))
-            self.labels.append(labels.squeeze(-1))
-            self.subject_ids.append(batch["subject_id"])
-            self.predictions.append(probs.squeeze(-1))
+    def predict_step(self, batch, batch_idx):
+        hidden = self.model.encode(batch)
+        hidden_state = hidden[batch["code"] == self.model.hparams["predict_token_id"]]
+        logits = self.model.finetune_head(hidden_state).squeeze(-1).float()
         return {
             "subject_id": batch["subject_id"],
-            "logit": logits.squeeze(-1),
-            "prob": probs.squeeze(-1),
-            "label": labels.squeeze(-1),
+            "logit": logits,
+            "prob": torch.sigmoid(logits),
+            "label": batch["target"].squeeze(-1),
+            "hidden_state": hidden_state.float(),
         }
-
-    def on_predict_epoch_end(self) -> None:
-        if self.predictions_output_path is None:
-            return
-
-        logits = torch.cat([x.detach().cpu().float() for x in self.logits])
-        labels = torch.cat([x.detach().cpu().long() for x in self.labels])
-        probs = torch.cat([x.detach().cpu().float() for x in self.predictions])
-
-        if self.predictions_output_path is not None:
-            self.predictions_output_path.mkdir(parents=True, exist_ok=True)
-            pl.DataFrame(
-                {
-                    "subject_id": torch.cat(
-                        [x.detach().cpu() for x in self.subject_ids]
-                    ),
-                    "logit": logits,
-                    "prob": torch.cat(
-                        [x.detach().cpu().float() for x in self.predictions]
-                    ),
-                    "label": labels,
-                }
-            ).write_csv(join(self.predictions_output_path, "predictions.csv"))
-
-            self.predict_metrics.reset()
-            metrics = self.predict_metrics(probs, labels)
-            metrics = {
-                key: float(value.detach().cpu()) for key, value in metrics.items()
-            }
-            pl.DataFrame(metrics).write_csv(
-                join(self.predictions_output_path, "predict_metrics.csv")
-            )
 
     def configure_optimizers(self):
         optimizer = AdamW(
