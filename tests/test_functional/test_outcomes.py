@@ -46,10 +46,6 @@ class TestOutcomes(unittest.TestCase):
             {"subject_id": [1], "index_date": [datetime(2020, 1, 5)]},
         )
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_binarize_split_keeps_one_split(self):
         outcomes = pl.DataFrame(
             {
@@ -63,3 +59,7 @@ if __name__ == "__main__":
         result = binarize_split(outcomes, "held_out", start_include={"days": 0})
         self.assertEqual(sorted(result), [2, 3])
         self.assertEqual([result[2]["label"], result[3]["label"]], [1, 0])
+
+
+if __name__ == "__main__":
+    unittest.main()
