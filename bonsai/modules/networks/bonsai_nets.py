@@ -270,14 +270,16 @@ class BonsaiFinetune(BonsaiBase):
         self.finetune_head = nn.Linear(hidden_size, 1, bias=bias)
 
     def forward(self, batch: dict):
-        last_hidden_state = super().forward(batch)
-        # Extracts the hidden states corresponding to the predict token for each subject
+        return self.finetune_head(self.predict_hidden_state(batch))
+
+    def predict_hidden_state(self, batch: dict) -> torch.Tensor:
+        """Last hidden state of each subject's predict token."""
+        last_hidden_state = self.encode(batch)
         pred_tokens = batch["code"] == self.hparams["predict_token_id"]
-        last_hidden_state = last_hidden_state[pred_tokens]
-        return self.finetune_head(last_hidden_state)
+        return last_hidden_state[pred_tokens]
 
 
-class BonsaiValueFinetune(BonsaiBase):
+class BonsaiValueFinetune(BonsaiFinetune):
     def __init__(
         self,
         vocab_size,
@@ -302,6 +304,7 @@ class BonsaiValueFinetune(BonsaiBase):
             attention_dropout=attention_dropout,
             causal=causal,
             attn_type=attn_type,
+            predict_token_id=predict_token_id,
         )
         self.embeddings = EhrValueEmbeddings(
             vocab_size=vocab_size,
@@ -310,8 +313,6 @@ class BonsaiValueFinetune(BonsaiBase):
             value_embedding_mode=value_embedding_mode,
         )
         self.hparams["value_embedding_mode"] = value_embedding_mode
-        self.hparams["predict_token_id"] = predict_token_id
-        self.finetune_head = nn.Linear(hidden_size, 1, bias=bias)
 
     def embed(self, batch: dict) -> torch.Tensor:
         return self.embeddings(
@@ -321,9 +322,3 @@ class BonsaiValueFinetune(BonsaiBase):
             segment=batch["segment"],
             numeric_value=batch["numeric_value"],
         )
-
-    def forward(self, batch: dict):
-        last_hidden_state = super().forward(batch)
-        pred_tokens = batch["code"] == self.hparams["predict_token_id"]
-        last_hidden_state = last_hidden_state[pred_tokens]
-        return self.finetune_head(last_hidden_state)

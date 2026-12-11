@@ -102,8 +102,7 @@ class FinetuneModule(L.LightningModule):
         self.log_dict(self.test_metrics)
 
     def predict_step(self, batch, batch_idx):
-        hidden = self.model.encode(batch)
-        hidden_state = hidden[batch["code"] == self.model.hparams["predict_token_id"]]
+        hidden_state = self.model.predict_hidden_state(batch)
         logits = self.model.finetune_head(hidden_state).squeeze(-1).float()
         return {
             "subject_id": batch["subject_id"],
