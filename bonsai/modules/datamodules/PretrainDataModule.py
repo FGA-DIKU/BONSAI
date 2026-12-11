@@ -112,25 +112,19 @@ class PretrainDataModule(L.LightningDataModule):
         )
 
     def val_dataloader(self):
-        return DataLoader(
-            self.val_dataset,
-            num_workers=self.num_workers,
-            batch_size=self.batch_size,
-            pin_memory=False,
-            persistent_workers=self.num_workers > 0,
-            drop_last=False,
-            shuffle=False,
-            collate_fn=dynamic_padding,
-        )
+        return self.eval_dataloader(self.val_dataset)
 
     def predict_dataloader(self):
+        return self.eval_dataloader(self.predict_dataset)
+
+    def eval_dataloader(self, dataset):
         return DataLoader(
-            self.predict_dataset,
+            dataset,
             num_workers=self.num_workers,
             batch_size=self.batch_size,
             pin_memory=False,
             persistent_workers=self.num_workers > 0,
-            drop_last=False,
             shuffle=False,
+            drop_last=False,
             collate_fn=dynamic_padding,
         )
