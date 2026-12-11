@@ -3,6 +3,7 @@ from typing import Dict, Literal, Optional
 import lightning as L
 import polars as pl
 import torch
+from lightning.pytorch.overrides.distributed import UnrepeatedDistributedSampler
 from torch.utils.data import DataLoader
 
 from bonsai.functional.collate import dynamic_padding
@@ -141,14 +142,19 @@ class FinetuneDataModule(L.LightningDataModule):
         )
 
     def test_dataloader(self):
-        return self.eval_dataloader(self.test_dataset)
+        sampler = None
+        if torch.distributed.is_initialized():
+            # Lightning's DistributedSampler would repeat subjects to even out the ranks
+            sampler = UnrepeatedDistributedSampler(self.test_dataset, shuffle=False)
+        return self.eval_dataloader(self.test_dataset, sampler=sampler)
 
     def predict_dataloader(self):
         return self.eval_dataloader(self.predict_dataset)
 
-    def eval_dataloader(self, dataset):
+    def eval_dataloader(self, dataset, sampler=None):
         return DataLoader(
             dataset,
+            sampler=sampler,
             num_workers=self.num_workers,
             batch_size=self.batch_size,
             pin_memory=False,
