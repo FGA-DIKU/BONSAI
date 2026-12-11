@@ -65,7 +65,7 @@ python bonsai/run/predict.py paths.checkpoint=data/models/correlated_MEDS_data/e
 
 The example configs live in [`configs/examples/`](configs/examples/). Every value can be overridden on the command line with Hydra's `key=value` syntax; the `*_val` variants show the pipeline with numeric lab values.
 
-The held-out split is not evaluated by default, so runs are compared on validation metrics only. To score your final model, add `'paths.test_split=${paths.dir}/subject_data_held_out.pt'` to its finetune or train command; the metrics are written to `test_metrics.csv` next to `best.ckpt`.
+The held-out split is not evaluated by default, so runs are compared on validation metrics only. To score your final model, add `'paths.test_split=${paths.dir}/subject_data_held_out.pt'` to its finetune or train command; the test metrics are logged with the rest of the run, in `version_0/metrics.csv` and TensorBoard.
 
 ## Bring your own data
 

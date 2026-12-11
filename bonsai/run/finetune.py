@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import hydra
 import lightning as L
 import polars as pl
@@ -146,11 +144,7 @@ def main(cfg: DictConfig) -> None:
     )
 
     if cfg.paths.test_split is not None:
-        test_metrics = trainer.test(
-            model=lightning_module, datamodule=data_module, ckpt_path="best"
-        )[0]
-        if trainer.is_global_zero:
-            pl.DataFrame(test_metrics).write_csv(Path(save_dir) / "test_metrics.csv")
+        trainer.test(model=lightning_module, datamodule=data_module, ckpt_path="best")
 
 
 if __name__ == "__main__":
