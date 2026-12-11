@@ -43,11 +43,13 @@ def finetune_setup(cfg, run_cfg, model, hp, path_data):
         raise ValueError(
             "Every subject needs a censor_date to place the predict token."
         )
-    outcomes = finalize_outcomes(
-        binarize_outcomes(
+    if "outcome_date" in outcomes.columns:
+        outcomes = binarize_outcomes(
             outcomes, run_cfg.labels.start_include, run_cfg.labels.end_include
         )
-    )
+    else:  # Label-free inference, e.g. new patients whose outcome is unknown
+        outcomes = outcomes.with_columns(label=pl.lit(-100))  # Dropped in main
+    outcomes = finalize_outcomes(outcomes)
     data_module = FinetuneDataModule(
         path_train_data=None,
         path_val_data=None,
@@ -107,6 +109,9 @@ def main(cfg: DictConfig) -> None:
         key: torch.cat([batch[key] for batch in batches]).cpu().numpy()
         for key in batches[0]
     }
+    # -100 (ignore target) marks label-free runs, see finetune_setup
+    if "label" in columns and (columns["label"] == -100).all():
+        del columns["label"]
     pl.DataFrame(columns).write_parquet(
         Path(get_experiment_output_path()) / "predictions.parquet"
     )
