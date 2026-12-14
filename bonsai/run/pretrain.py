@@ -1,3 +1,5 @@
+import logging
+
 import hydra
 import lightning as L
 from dotenv import load_dotenv
@@ -13,7 +15,10 @@ from bonsai.functional.pathing import (
 )
 from bonsai.functional.versioning import generate_unused_run_id
 from bonsai.modules.datamodules.PretrainDataModule import PretrainDataModule
-from bonsai.modules.datasets.PretrainDataset import ARPretrainDataset
+from bonsai.modules.datasets.PretrainDataset import (
+    ARPretrainDataset,
+    MLMPretrainDataset,
+)
 from bonsai.paths import get_config_path
 
 OmegaConf.register_new_resolver(
@@ -34,6 +39,12 @@ def main(cfg: DictConfig) -> None:
     )
     if issubclass(get_class(cfg.paths.dataset_class), ARPretrainDataset):
         assert cfg.model.causal, "AR pretraining requires causal attention"
+    if issubclass(get_class(cfg.paths.dataset_class), MLMPretrainDataset):
+        if cfg.model.causal:
+            logging.warning(
+                "MLM pretraining with model.causal=true: each token only sees the tokens before it. "
+                "Set model.causal=false for bidirectional attention."
+            )
 
     save_dir = get_experiment_output_path()
     check_run_dir_unused(save_dir, cfg.paths.ckpt_path)

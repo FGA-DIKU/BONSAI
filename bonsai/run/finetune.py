@@ -9,6 +9,11 @@ from lightning.pytorch.callbacks import EarlyStopping, ModelCheckpoint
 from lightning.pytorch.loggers import CSVLogger, TensorBoardLogger
 from omegaconf import DictConfig, OmegaConf
 
+from bonsai.functional.checks import (
+    check_labels,
+    check_monitor_mode,
+    check_pretrain_cutoff_date,
+)
 from bonsai.functional.loss import get_loss_weight
 from bonsai.functional.outcomes import split_and_binarize_outcomes
 from bonsai.functional.pathing import (
@@ -43,6 +48,7 @@ def main(cfg: DictConfig) -> None:
         raise ValueError(
             "Cannot specify both sampling_weight_fn and loss_weight_function"
         )
+    check_monitor_mode(cfg.training.eval_monitor_metric, cfg.training.eval_monitor_mode)
 
     save_dir = get_experiment_output_path()
     check_run_dir_unused(save_dir, cfg.paths.ckpt_path)
@@ -58,6 +64,7 @@ def main(cfg: DictConfig) -> None:
 
     vocab = torch.load(cfg.paths.vocabulary)
     outcomes = pl.read_parquet(cfg.paths.outcome)
+    check_pretrain_cutoff_date(cfg.pretrain_path, outcomes)
     train_outcomes, val_outcomes, test_outcomes = split_and_binarize_outcomes(
         outcomes,
         train_key="train",
@@ -66,6 +73,8 @@ def main(cfg: DictConfig) -> None:
         start_include=cfg.labels.start_include,
         end_include=cfg.labels.end_include,
     )
+    check_labels("train", train_outcomes)
+    check_labels("tuning", val_outcomes)
 
     data_module = FinetuneDataModule(
         batch_size=cfg.training.batch_size,
