@@ -5,6 +5,7 @@ import polars as pl
 import torch
 from torch.utils.data import DataLoader
 
+from bonsai.functional.checks import check_cutoff_date
 from bonsai.functional.collate import dynamic_padding
 from bonsai.functional.subject_data import filter_subject_data
 from bonsai.modules.datasets.PretrainDataset import (
@@ -55,6 +56,8 @@ class PretrainDataModule(L.LightningDataModule):
     def setup_fit(self):
         train_data = self.load_data(self.path_train_data)
         val_data = self.load_data(self.path_val_data)
+        if self.cutoff_date is not None:
+            check_cutoff_date(train_data, self.cutoff_date)
 
         # !!! Assumes background tokens ALWAYS exists AND same for all people !!!
         background_length = (train_data[0]["segment"] == 1).sum()
